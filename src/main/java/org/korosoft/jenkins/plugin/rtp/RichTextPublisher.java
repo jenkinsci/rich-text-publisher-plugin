@@ -42,21 +42,17 @@ import hudson.tasks.BuildStepDescriptor;
 import hudson.tasks.BuildStepMonitor;
 import hudson.tasks.Publisher;
 import hudson.tasks.Recorder;
-import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
 import jenkins.tasks.SimpleBuildStep;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.HttpResponse;
-import org.kohsuke.stapler.QueryParameter;
 
 import javax.annotation.Nonnull;
-import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
@@ -327,35 +323,6 @@ public class RichTextPublisher extends Recorder implements SimpleBuildStep  {
                 model.add(name, name);
             }
             return model;
-        }
-
-        public FormValidation doCheckPublishText(@AncestorInPath Job<?,?> project, @QueryParameter String value) throws IOException, ServletException {
-            try {
-            	FilePath workspace = new FilePath(project.getBuildDir());//project.getSomeWorkspace();
-                //if (workspace == null) {
-                //    return FormValidation.warning(Messages.neverBuilt());
-                //}
-                Matcher matcher = FILE_VAR_PATTERN.matcher(value);
-                int start = 0;
-                List<String> missingFiles = new ArrayList<String>();
-                while (matcher.find(start)) {
-                    String fileName = matcher.group(2);
-                    FilePath filePath = new FilePath(workspace, fileName);
-                    if (!filePath.exists()) {
-                        missingFiles.add(fileName);
-                    }
-                    start = matcher.end();
-                }
-                if (missingFiles.isEmpty()) {
-                    return FormValidation.ok();
-                }
-                if (missingFiles.size() == 1) {
-                    return FormValidation.warning(Messages.fileNotFound(), missingFiles.get(0));
-                }
-                return FormValidation.warning(Messages.filesNotFound(), String.join(", ", missingFiles));
-            } catch (InterruptedException e) {
-                return FormValidation.error(e, Messages.interrupted());
-            }
         }
 
         @Override
