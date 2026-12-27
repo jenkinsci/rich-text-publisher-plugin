@@ -34,6 +34,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
  */
 
+import hudson.EnvVars;
 import hudson.Extension;
 import hudson.FilePath;
 import hudson.Launcher;
@@ -237,11 +238,22 @@ public class RichTextPublisher extends Recorder implements SimpleBuildStep  {
 		}
 
         Map<String, String> vars = new HashMap<String, String>();
-        for (Map.Entry<String, String> entry : build.getEnvironment(listener).entrySet()) {
+        EnvVars environment = build.getEnvironment(listener);
+        for (Map.Entry<String, String> entry : environment.entrySet()) {
             vars.put(String.format("ENV:%s", entry.getKey()), entry.getValue());
         }
-        
-        //vars.putAll(build.getBuildVariables());	// old code, but not needed anymore
+        Map<String, String> parameters = new HashMap<String, String>();
+        ParametersAction parametersAction = build.getAction(ParametersAction.class);
+        if (parametersAction != null) {
+            for (ParameterValue parameter : parametersAction.getParameters()) {
+                String value = environment.get(parameter.getName());
+                if (value != null) {
+                    parameters.put(parameter.getName(), value);
+                }
+            }
+        }
+        Map<String, String> fileContentVars = new HashMap<String, String>(vars);
+        fileContentVars.putAll(parameters);
 
         String parsedText = replaceVars(text, vars);
         Matcher matcher = FILE_VAR_PATTERN.matcher(parsedText);
@@ -251,15 +263,19 @@ public class RichTextPublisher extends Recorder implements SimpleBuildStep  {
             FilePath filePath = new FilePath(workspace, fileName);
             if (filePath.exists()) {
                 String value = filePath.readToString();
+                value = replaceVars(value, fileContentVars);
                 if (matcher.group(1).length() != 4) { // Group is file_sl
                     value = value.replace("\n", "").replace("\r", "");
                 }
                 vars.put(String.format("%s:%s", matcher.group(1), fileName), value);
+            } else {
+                listener.getLogger().println("RTP: File " + fileName + " not found in the workspace");
+                vars.put(String.format("%s:%s", matcher.group(1), fileName), "");
             }
             start = matcher.end();
         }
-        
-        AbstractRichTextAction action = new BuildRichTextAction(build, getMarkupParser().parse(replaceVars(parsedText, vars)));
+
+        AbstractRichTextAction action = new BuildRichTextAction(build, getMarkupParser().parse(replaceVars(replaceVars(parsedText, vars), parameters)));
         if (replace) {
             build.addOrReplaceAction(action);
         } else {
